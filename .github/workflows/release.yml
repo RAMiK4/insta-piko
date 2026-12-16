@@ -38,6 +38,8 @@ env:
   # "Patch name" or "Patch name | key=value"
   EXTRA_PATCHES: |
     Disable Play Store updates
+  # Native libraries kept in the APK, as in YT Morphe: the other architectures of the bundle are left out
+  STRIPLIBS: arm64-v8a
   # Time zone of the phone the test builds are unzipped on
   LOCAL_TZ: Asia/Dubai
 
@@ -223,6 +225,7 @@ jobs:
             --keystore-password "$STORE_PASSWORD" \
             --keystore-entry-alias "${KEY_ALIAS:-Morphe}" \
             --keystore-entry-password "${KEY_PASSWORD:-Morphe}" \
+            --striplibs "$STRIPLIBS" \
             -r "$RUNNER_TEMP/out/result.json" \
             -t "$RUNNER_TEMP/tmp" \
             -o "$OUT" \
@@ -243,6 +246,96 @@ jobs:
             cat "$RUNNER_TEMP/patches.txt"
             echo '```'
           } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Shrink APK
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          set -Eeuo pipefail
+          # Morphe CLI compresses the patched DEX files at its fastest level, and merging the bundle stores files
+          # uncompressed that the stock app compresses (Instagram: 20 MB of PNG assets), also the native
+          # libraries when the merged app extracts them on install (extractNativeLibs=true). The APK is written
+          # again: compressed files at the best level, the files the stock app compresses compressed again, the
+          # native libraries compressed when the app extracts them. Then it is aligned and signed again with the
+          # same key.
+          BT=$(dirname "$AAPT")
+          mb() { awk -v b="$(stat -c%s "$1")" 'BEGIN { printf "%.2f MB", b / 1048576 }'; }
+          cert() {
+            local certs
+            certs=$(java -jar "$BT/lib/apksigner.jar" verify --print-certs "$1")
+            awk -F': ' '/certificate SHA-256 digest/ { print $2; exit }' <<< "$certs"
+          }
+          before=$(mb "$OUT_APK")
+          cert_before=$(cert "$OUT_APK")
+          manifest=$("$AAPT" dump xmltree "$OUT_APK" AndroidManifest.xml)
+          compress_libs=true
+          if grep -qF 'extractNativeLibs(0x010104ea)=(type 0x12)0x0' <<< "$manifest"; then compress_libs=false; fi
+          echo "Native libraries compressed: $compress_libs"
+          python3 - "$OUT_APK" "$RUNNER_TEMP/shrunk.apk" "$compress_libs" "$SRC_APK" <<'EOF'
+          import collections, io, re, sys, zipfile
+          src, dst, compress_libs, source = sys.argv[1], sys.argv[2], sys.argv[3] == "true", sys.argv[4]
+          # The v1 signature files: the APK is signed again
+          signature = re.compile(r"META-INF/(MANIFEST\.MF|[^/]+\.(SF|RSA|DSA|EC)|SIG-[^/]*)", re.IGNORECASE)
+          sizes = collections.defaultdict(lambda: [0, 0])
+
+          def compressed_files(apk):
+              return {info.filename for info in apk.infolist() if info.compress_type != zipfile.ZIP_STORED}
+
+          # The files the stock app compresses, in the APKs of the bundle
+          with zipfile.ZipFile(source) as bundle:
+              apks = [name for name in bundle.namelist() if name.endswith(".apk")]
+              compressed = set() if apks else compressed_files(bundle)
+              for name in apks:
+                  with zipfile.ZipFile(io.BytesIO(bundle.read(name))) as apk:
+                      compressed |= compressed_files(apk)
+
+          def kind(name):
+              if re.fullmatch(r"classes\d*\.dex", name):
+                  return "dex"
+              return name.split("/")[0] if "/" in name else "other"
+
+          with zipfile.ZipFile(src) as zin, zipfile.ZipFile(dst, "w") as zout:
+              for info in zin.infolist():
+                  sizes[kind(info.filename)][0] += info.compress_size
+                  if signature.fullmatch(info.filename):
+                      continue
+                  # Other files stored uncompressed stay so (resources.arsc, files the app maps from the APK)
+                  library = info.filename.startswith("lib/") and info.filename.endswith(".so")
+                  stored = info.compress_type == zipfile.ZIP_STORED and (info.filename == "resources.arsc" or not (
+                      info.filename in compressed or (compress_libs and library)))
+                  entry = zipfile.ZipInfo(info.filename, info.date_time)
+                  entry.external_attr = info.external_attr
+                  entry.compress_type = zipfile.ZIP_STORED if stored else zipfile.ZIP_DEFLATED
+                  zout.writestr(entry, zin.read(info), compresslevel=None if stored else 9)
+          with zipfile.ZipFile(dst) as z:
+              for info in z.infolist():
+                  sizes[kind(info.filename)][1] += info.compress_size
+          for name, (a, b) in sorted(sizes.items(), key=lambda item: -item[1][0]):
+              print(f"{name:12} {a / 1048576:8.2f} MB -> {b / 1048576:8.2f} MB")
+          EOF
+          "$BT/zipalign" -f -P 16 4 "$RUNNER_TEMP/shrunk.apk" "$RUNNER_TEMP/aligned.apk"
+          # The keystore of Morphe Manager is BKS, read with BouncyCastle, which is part of Morphe CLI
+          case "$(head -c4 "$RUNNER_TEMP/morphe.keystore" | od -An -tx1 | tr -d ' \n')" in
+            feedfeed) ks_type=(--ks-type JKS) ;;
+            3082*|3080*) ks_type=(--ks-type PKCS12) ;;
+            *) ks_type=(--ks-type BKS --ks-provider-class org.bouncycastle.jce.provider.BouncyCastleProvider) ;;
+          esac
+          # The same passwords as for Morphe CLI, and the same signature: v2 alone, as Morphe signs
+          export STORE_PASSWORD="${KEYSTORE_PASSWORD}" ENTRY_PASSWORD="${KEY_PASSWORD:-Morphe}"
+          [ "${TEST_KEY:-}" != true ] || STORE_PASSWORD=Morphe
+          java -cp "$BT/lib/apksigner.jar:$RUNNER_TEMP/morphe-cli.jar" com.android.apksigner.ApkSignerTool sign \
+            --ks "$RUNNER_TEMP/morphe.keystore" "${ks_type[@]}" --ks-pass env:STORE_PASSWORD \
+            --ks-key-alias "${KEY_ALIAS:-Morphe}" --key-pass env:ENTRY_PASSWORD \
+            --v1-signing-enabled false --v2-signing-enabled true --v3-signing-enabled false --v4-signing-enabled false \
+            --in "$RUNNER_TEMP/aligned.apk" --out "$OUT_APK"
+          rm -f "$RUNNER_TEMP/shrunk.apk" "$RUNNER_TEMP/aligned.apk"
+          [ "$(cert "$OUT_APK")" = "$cert_before" ] || { echo "::error::The shrunk APK has another signature"; exit 1; }
+          pkg=$("$AAPT" dump badging "$OUT_APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          [ "$pkg" = "$APP_PACKAGE" ] || { echo "::error::The shrunk APK cannot be read"; exit 1; }
+          echo "::notice::APK: $(mb "$OUT_APK") (Morphe CLI: $before)"
+          echo "APK: $(mb "$OUT_APK")" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set local time of test build
         if: ${{ !inputs.publish }}
