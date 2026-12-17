@@ -1,34 +1,41 @@
+<div align="center">
+
 # Instagram Piko RLX
 
-Instagram (com.instagram.android) patched with [RLX Patches](https://github.com/RAMiK4/rlx-patches): the Instagram patches of
-[Piko](https://github.com/crimera/piko) as Morphe Manager selects them by default, and:
+Instagram built with [RLX Patches](https://github.com/RAMiK4/rlx-patches): all [Piko](https://github.com/crimera/piko) patches for Instagram, with ready-made settings and a glass navigation bar.
 
-- *Disable Play Store updates* (Morphe), which Morphe Manager leaves for the user to choose.
+[![Latest release](https://img.shields.io/github/v/release/RAMiK4/insta-piko?label=Download&sort=date&style=for-the-badge)](https://github.com/RAMiK4/insta-piko/releases/latest)
 
-These are set in `EXTRA_PATCHES` of the workflow. The settings of the app are under **Piko settings**;
-their patch version line shows the Piko and RLX versions, such as *Piko 3.12.0 · RLX 2.6.6*.
+</div>
 
-## Build
+## 🌟 Features
 
-1. Upload the stock Instagram app (com.instagram.android), the .apkm bundle or an .apk, to the draft release `source`
-   (drafts are not public). The newest version there is used; the recommended version is the one
-   Morphe Manager shows.
-2. Run the workflow **Release Instagram Piko RLX** (Actions): `rlx` = `release`, a release tag such as
-   `v2.6.0` or a branch of RLX Patches (branches: test builds only). With **publish** unchecked
-   (default), the APK is in the Artifacts of the run (`test-build`, kept 3 days).
+| | |
+|---|---|
+| 🧩 **RLX Patches** | All Piko patches for Instagram, with ready-made settings |
+| 🚫 **No ads** | No ads and no suggested content |
+| ⬇️ **Downloads** | Photos, videos, Reels, stories and voice messages |
+| 💾 **Saved for you** | Deleted messages, disappearing media and Instants |
+| 👻 **Anonymous** | View stories, live videos and messages without being seen |
+| 🎨 **Your style** | Font, theme and app icon |
+| 🧊 **Glass navigation bar** | A floating, translucent bottom bar |
+| 🔒 **No Play Store updates** | The mod is not replaced by the official app |
 
-Files: `Instagram_Piko-v<Instagram version>_RLX-v<RLX version>.apk`, such as `Instagram_Piko-v456.0.0.53.78_RLX-v2.6.6.apk`.
+The settings are in *Profile → Piko settings*. The changes of each version are listed in the [releases](https://github.com/RAMiK4/insta-piko/releases).
 
-## 4PDA post
+## 📥 Install
 
-`notes/4pda-post.txt` is the post for the 4PDA topic, in the layout of the YT Morphe post (`.github/MAINTAINING.md`
-of yt-morphe, "4PDA post"). Update it with each release: versions, What's new (the new features since the last
-release), the version in the download line. The line under the download line stays empty: the APK is attached
-there on 4PDA, after the upload.
+1. Download `Instagram_Piko-v<version>_RLX-v<RLX>.apk` from the [latest release](https://github.com/RAMiK4/insta-piko/releases/latest).
+2. The mod uses the package name of the original app: uninstall Instagram from Google Play first, then install the APK (arm64).
 
-## Secrets
+Updates install over the previous version without losing data.
 
-- `KEYSTORE_B64`: the signing key (keystore, base64), the same as in yt-morphe. Required to publish;
-  without it a test build is signed with a new test key each time.
-- Optional, as in yt-morphe: `KEYSTORE_PASSWORD` (empty if not set), `KEY_ALIAS` and `KEY_PASSWORD`
-  (`Morphe` if not set).
+## 💛 Credits
+
+| | |
+|---|---|
+| [Piko](https://github.com/crimera/piko) | Instagram patches |
+| [RLX Patches](https://github.com/RAMiK4/rlx-patches), based on [Morphe](https://github.com/MorpheApp) | Patches |
+| [Ramik](https://github.com/RAMiK4) | Extra features and builds |
+
+This project is not affiliated with Instagram or Meta, Piko or Morphe.
