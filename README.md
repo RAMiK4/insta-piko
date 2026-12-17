@@ -1,6 +1,6 @@
 # Instagram Piko RLX
 
-Instagram (com.instagram.android) patched with [RLX Patches](https://github.com/Ramik4/rlx-patches): the Instagram patches of
+Instagram (com.instagram.android) patched with [RLX Patches](https://github.com/RAMiK4/rlx-patches): the Instagram patches of
 [Piko](https://github.com/crimera/piko) as Morphe Manager selects them by default, and:
 
 - *Disable Play Store updates* (Morphe), which Morphe Manager leaves for the user to choose.

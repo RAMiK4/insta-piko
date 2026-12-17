@@ -30,7 +30,7 @@ concurrency:
   cancel-in-progress: false
 
 env:
-  PATCHES_REPO: Ramik4/rlx-patches
+  PATCHES_REPO: RAMiK4/rlx-patches
   APP_TITLE: "Instagram Piko RLX"
   APP_PACKAGE: com.instagram.android
   FILE_PREFIX: Instagram_Piko
