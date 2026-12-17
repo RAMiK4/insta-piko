@@ -19,6 +19,13 @@ their patch version line shows the Piko and RLX versions, such as *Piko 3.12.0 Â
 
 Files: `Instagram_Piko-v<Instagram version>_RLX-v<RLX version>.apk`, such as `Instagram_Piko-v456.0.0.53.78_RLX-v2.6.6.apk`.
 
+## 4PDA post
+
+`notes/4pda-post.txt` is the post for the 4PDA topic, in the layout of the YT Morphe post (`.github/MAINTAINING.md`
+of yt-morphe, "4PDA post"). Update it with each release: versions, What's new (the new features since the last
+release), the version in the download line. The line under the download line stays empty: the APK is attached
+there on 4PDA, after the upload.
+
 ## Secrets
 
 - `KEYSTORE_B64`: the signing key (keystore, base64), the same as in yt-morphe. Required to publish;
