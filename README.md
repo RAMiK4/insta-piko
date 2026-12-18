@@ -1,10 +1,8 @@
 <div align="center">
 
-# Instagram Piko RLX
+# Insta Piko RLX
 
-Instagram built with [RLX Patches](https://github.com/RAMiK4/rlx-patches): all [Piko](https://github.com/crimera/piko) patches for Instagram, with ready-made settings and a glass navigation bar.
-
-[![Latest release](https://img.shields.io/github/v/release/RAMiK4/insta-piko?label=Download&sort=date&style=for-the-badge)](https://github.com/RAMiK4/insta-piko/releases/latest)
+Insta built with [RLX Patches](https://github.com/RAMiK4/rlx-patches): all Piko patches for Instagram, with ready-made settings and a glass navigation bar.
 
 </div>
 
@@ -22,13 +20,6 @@ Instagram built with [RLX Patches](https://github.com/RAMiK4/rlx-patches): all [
 | 🔒 **No Play Store updates** | The mod is not replaced by the official app |
 
 The settings are in *Profile → Piko settings*. The changes of each version are listed in the [releases](https://github.com/RAMiK4/insta-piko/releases).
-
-## 📥 Install
-
-1. Download `Instagram_Piko-v<version>_RLX-v<RLX>.apk` from the [latest release](https://github.com/RAMiK4/insta-piko/releases/latest).
-2. The mod uses the package name of the original app: uninstall Instagram from Google Play first, then install the APK (arm64).
-
-Updates install over the previous version without losing data.
 
 ## 💛 Credits
 
