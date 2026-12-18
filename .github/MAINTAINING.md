@@ -16,8 +16,8 @@ Builds of Instagram (com.instagram.android) with [RLX Patches](https://github.co
 Files: `Instagram_Piko-v<Instagram version>_RLX-v<RLX version>.apk`, such as `Instagram_Piko-v456.0.0.53.78_RLX-v2.6.6.apk`.
 
 Each build also makes the clone `Instagram_Piko-v<Instagram version>_RLX-v<RLX version>_(Clone).apk`: the same patches
-and *Clone* (package `com.instagram.android.piko`, name *Instagram Piko*, installs next to the original app) and
-*Theme* with AMOLED on (`CLONE_PATCHES` of the workflow). A published release has both APKs.
+and *Clone* (package `com.instagram.android.piko`, name *Instagram Piko*, installs next to the original app),
+set in `CLONE_PATCHES` of the workflow. A published release has both APKs.
 
 Each published build (**publish** checked) removes the older releases at its end: the newest 3 published releases stay (the new one and the two before it); older ones are removed with their tags, and so are the tags of releases removed by hand. Drafts such as `source` are never touched.
 

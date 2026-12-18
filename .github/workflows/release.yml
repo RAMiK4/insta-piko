@@ -44,7 +44,6 @@ env:
   CLONE_PACKAGE: com.instagram.android.piko
   CLONE_PATCHES: |
     Clone | packageName=com.instagram.android.piko | appName=Instagram Piko
-    Theme | amoled=true
   # Native libraries kept in the APK, as in YT Morphe: the other architectures of the bundle are left out
   STRIPLIBS: arm64-v8a
   # Time zone of the phone the test builds are unzipped on
