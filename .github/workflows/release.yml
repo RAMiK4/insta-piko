@@ -4,8 +4,8 @@ name: Release Instagram Piko RLX
 # them by default) and signs it. The stock app is an asset of the draft release `source` of this
 # repository (drafts are not public): an .apkm bundle (Morphe CLI merges it) or an .apk. If there are
 # several, the newest version is used.
-# Each build makes two APKs: the app itself and a clone (Clone patch, CLONE_PATCHES) that installs next to
-# the original Instagram app.
+# Each published build makes two APKs: the app itself and a clone (Clone patch, CLONE_PATCHES) that installs
+# next to the original Instagram app. A test build makes only the app, unless the input clone is checked.
 # Test builds (publish unchecked) are in the Artifacts of the run only.
 
 on:
@@ -18,6 +18,11 @@ on:
         type: string
       publish:
         description: "Publish the release (unchecked: test build in Artifacts only)"
+        required: false
+        default: false
+        type: boolean
+      clone:
+        description: "Test build: also build the clone APK (a published build always has it)"
         required: false
         default: false
         type: boolean
@@ -190,6 +195,8 @@ jobs:
 
       - name: Patch
         env:
+          PUBLISH: ${{ inputs.publish }}
+          BUILD_CLONE: ${{ inputs.clone }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -264,7 +271,11 @@ jobs:
             } >> "$GITHUB_STEP_SUMMARY"
           }
           patch_variant "" "$APP_PACKAGE" "$RUNNER_TEMP/patches-main.txt" "$EXTRA_PATCHES"
-          patch_variant "_(Clone)" "$CLONE_PACKAGE" "$RUNNER_TEMP/patches-clone.txt" "$EXTRA_PATCHES"$'\n'"$CLONE_PATCHES"
+          if [ "$PUBLISH" = "true" ] || [ "$BUILD_CLONE" = "true" ]; then
+            patch_variant "_(Clone)" "$CLONE_PACKAGE" "$RUNNER_TEMP/patches-clone.txt" "$EXTRA_PATCHES"$'\n'"$CLONE_PATCHES"
+          else
+            echo "Test build: the clone APK is left out (input clone)"
+          fi
 
       - name: Shrink APK
         env:
