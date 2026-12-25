@@ -4,8 +4,7 @@ name: Release Instagram Piko RLX
 # them by default) and signs it. The stock app is an asset of the draft release `source` of this
 # repository (drafts are not public): an .apkm bundle (Morphe CLI merges it) or an .apk. If there are
 # several, the newest version is used.
-# Each published build makes two APKs: the app itself and a clone (Clone patch, CLONE_PATCHES) that installs
-# next to the original Instagram app. A test build makes only the app, unless the input clone is checked.
+# One version of the app: no clone, the file name ends with _Mod (test builds: -b<build>_Mod).
 # Test builds (publish unchecked) are in the Artifacts of the run only.
 
 on:
@@ -18,11 +17,6 @@ on:
         type: string
       publish:
         description: "Publish the release (unchecked: test build in Artifacts only)"
-        required: false
-        default: false
-        type: boolean
-      clone:
-        description: "Test build: also build the clone APK (a published build always has it)"
         required: false
         default: false
         type: boolean
@@ -42,13 +36,9 @@ env:
   APP_PACKAGE: com.instagram.android
   FILE_PREFIX: Instagram_Piko
   # Patches these builds apply in addition to those selected by default, and options: one patch per line,
-  # "Patch name" or "Patch name | key=value | key=value"
+  # "Patch name" or "Patch name | key=value"
   EXTRA_PATCHES: |
     Disable Play Store updates
-  # The clone APK: the patches above and these. CLONE_PACKAGE is the package name of the clone.
-  CLONE_PACKAGE: com.instagram.android.piko
-  CLONE_PATCHES: |
-    Clone | packageName=com.instagram.android.piko | appName=Instagram Piko
   # Native libraries kept in the APK, as in YT Morphe: the other architectures of the bundle are left out
   STRIPLIBS: arm64-v8a
   # Time zone of the phone the test builds are unzipped on
@@ -196,7 +186,6 @@ jobs:
       - name: Patch
         env:
           PUBLISH: ${{ inputs.publish }}
-          BUILD_CLONE: ${{ inputs.clone }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
           KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
           KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
@@ -208,74 +197,60 @@ jobs:
           [ "${TEST_KEY:-}" != true ] || STORE_PASSWORD=Morphe
           BUILD=$GITHUB_RUN_NUMBER
           TAG="v${APP_VERSION}-rlx${RLX_VER}-b${BUILD}"
+          base="${FILE_PREFIX}-v${APP_VERSION}_RLX-v${RLX_VER}"
+          # Test builds keep their build number, so that two of them are told apart on the phone
+          [ "$PUBLISH" = "true" ] || base="${base}-b${BUILD}"
+          OUT="$RUNNER_TEMP/out/${base}_Mod.apk"
           mkdir -p "$RUNNER_TEMP/out"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
-          # The APKs of this build and their package names, for the next steps
-          : > "$RUNNER_TEMP/outputs.txt"
-          # patch_variant <file name suffix> <expected package> <list of patches> <extra patches>
-          patch_variant() {
-            local suffix="$1" package="$2" list="$3" extra="$4"
-            local out="$RUNNER_TEMP/out/${FILE_PREFIX}-v${APP_VERSION}_RLX-v${RLX_VER}${suffix}.apk"
-            cp "$RUNNER_TEMP/patches.txt" "$list"
-            # No options file: Morphe CLI applies the patches selected by default, as Morphe Manager, and
-            # the extra patches given here. A patch that fails stops the build.
-            local extra_args=() line name opt opts
-            while IFS= read -r line; do
-              [ -n "$line" ] || continue
-              name="${line%% | *}" opts=""
-              extra_args+=(-e "$name")
-              if [ "$name" != "$line" ]; then
-                while IFS= read -r opt; do
-                  extra_args+=(-O "$opt")
-                  opts="${opts:+$opts, }$opt"
-                done < <(sed 's/ | /\n/g' <<< "${line#* | }")
-              fi
-              # The list of the summary and the release notes shows each patch once, with its options
-              grep -vxF "  ✓ $name" "$list" > "$list.tmp" || true
-              mv "$list.tmp" "$list"
-              echo "  ✓ $name${opts:+ ($opts)}" >> "$list"
-            done <<< "$extra"
-            sort -o "$list" "$list"
-            echo "Patches: $(wc -l < "$list")"
-            java -jar "$RUNNER_TEMP/morphe-cli.jar" patch \
-              -p "$RUNNER_TEMP/patches.mpp" \
-              "${extra_args[@]}" \
-              --keystore "$RUNNER_TEMP/morphe.keystore" \
-              --keystore-password "$STORE_PASSWORD" \
-              --keystore-entry-alias "${KEY_ALIAS:-Morphe}" \
-              --keystore-entry-password "${KEY_PASSWORD:-Morphe}" \
-              --striplibs "$STRIPLIBS" \
-              -r "$RUNNER_TEMP/out/result${suffix}.json" \
-              -t "$RUNNER_TEMP/tmp" \
-              -o "$out" \
-              "$SRC_APK" < /dev/null 2>&1 | tee "$RUNNER_TEMP/patch.log"
-            # An option that does not exist is only a warning of Morphe CLI
-            if grep -F "Could not set option" "$RUNNER_TEMP/patch.log"; then
-              echo "::error::An option of the extra patches was not set"
-              exit 1
+          echo "OUT_APK=$OUT" >> "$GITHUB_ENV"
+          # No options file: Morphe CLI applies the patches selected by default, as Morphe Manager, and
+          # the extra patches of these builds (EXTRA_PATCHES). A patch that fails stops the build.
+          extra_args=()
+          while IFS= read -r line; do
+            [ -n "$line" ] || continue
+            name="${line%% | *}"
+            extra_args+=(-e "$name")
+            # The list of the summary and the release notes shows each patch once, with its options
+            grep -vxF "  ✓ $name" "$RUNNER_TEMP/patches.txt" > "$RUNNER_TEMP/patches.tmp" || true
+            mv "$RUNNER_TEMP/patches.tmp" "$RUNNER_TEMP/patches.txt"
+            if [ "$name" != "$line" ]; then
+              extra_args+=(-O "${line#* | }")
+              echo "  ✓ $name (${line#* | })" >> "$RUNNER_TEMP/patches.txt"
+            else
+              echo "  ✓ $name" >> "$RUNNER_TEMP/patches.txt"
             fi
-            local pkg
-            pkg=$("$AAPT" dump badging "$out" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-            [ "$pkg" = "$package" ] || { echo "::error::The patched APK has the package '$pkg', expected $package"; exit 1; }
-            echo "Package: $pkg"
-            printf '%s\t%s\n' "$out" "$pkg" >> "$RUNNER_TEMP/outputs.txt"
-            {
-              echo "## $(basename "$out")"
-              echo
-              echo "$APP_TITLE $APP_VERSION · RLX Patches $RLX_VER ($PATCHES_REF) · package $pkg"
-              echo
-              echo "Patches:"
-              echo '```'
-              cat "$list"
-              echo '```'
-            } >> "$GITHUB_STEP_SUMMARY"
-          }
-          patch_variant "" "$APP_PACKAGE" "$RUNNER_TEMP/patches-main.txt" "$EXTRA_PATCHES"
-          if [ "$PUBLISH" = "true" ] || [ "$BUILD_CLONE" = "true" ]; then
-            patch_variant "_(Clone)" "$CLONE_PACKAGE" "$RUNNER_TEMP/patches-clone.txt" "$EXTRA_PATCHES"$'\n'"$CLONE_PATCHES"
-          else
-            echo "Test build: the clone APK is left out (input clone)"
+          done <<< "$EXTRA_PATCHES"
+          sort -o "$RUNNER_TEMP/patches.txt" "$RUNNER_TEMP/patches.txt"
+          echo "Patches: $(wc -l < "$RUNNER_TEMP/patches.txt")"
+          java -jar "$RUNNER_TEMP/morphe-cli.jar" patch \
+            -p "$RUNNER_TEMP/patches.mpp" \
+            "${extra_args[@]}" \
+            --keystore "$RUNNER_TEMP/morphe.keystore" \
+            --keystore-password "$STORE_PASSWORD" \
+            --keystore-entry-alias "${KEY_ALIAS:-Morphe}" \
+            --keystore-entry-password "${KEY_PASSWORD:-Morphe}" \
+            --striplibs "$STRIPLIBS" \
+            -r "$RUNNER_TEMP/out/result.json" \
+            -t "$RUNNER_TEMP/tmp" \
+            -o "$OUT" \
+            "$SRC_APK" 2>&1 | tee "$RUNNER_TEMP/patch.log"
+          # An option that does not exist is only a warning of Morphe CLI
+          if grep -F "Could not set option" "$RUNNER_TEMP/patch.log"; then
+            echo "::error::An option of EXTRA_PATCHES was not set"
+            exit 1
           fi
+          pkg=$("$AAPT" dump badging "$OUT" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          [ -n "$pkg" ] || { echo "::error::The patched APK cannot be read"; exit 1; }
+          echo "Package: $pkg"
+          {
+            echo "## $APP_TITLE $APP_VERSION · RLX Patches $RLX_VER ($PATCHES_REF)"
+            echo
+            echo "Patches:"
+            echo '```'
+            cat "$RUNNER_TEMP/patches.txt"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Shrink APK
         env:
@@ -297,9 +272,6 @@ jobs:
             certs=$(java -jar "$BT/lib/apksigner.jar" verify --print-certs "$1")
             awk -F': ' '/certificate SHA-256 digest/ { print $2; exit }' <<< "$certs"
           }
-          # The APKs of the Patch step, each with its package name
-          while IFS=$'\t' read -r -u 3 OUT_APK PKG; do
-          echo "== $(basename "$OUT_APK")"
           before=$(mb "$OUT_APK")
           cert_before=$(cert "$OUT_APK")
           manifest=$("$AAPT" dump xmltree "$OUT_APK" AndroidManifest.xml)
@@ -366,10 +338,9 @@ jobs:
           rm -f "$RUNNER_TEMP/shrunk.apk" "$RUNNER_TEMP/aligned.apk"
           [ "$(cert "$OUT_APK")" = "$cert_before" ] || { echo "::error::The shrunk APK has another signature"; exit 1; }
           pkg=$("$AAPT" dump badging "$OUT_APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-          [ "$pkg" = "$PKG" ] || { echo "::error::The shrunk APK cannot be read"; exit 1; }
-          echo "::notice::$(basename "$OUT_APK"): $(mb "$OUT_APK") (Morphe CLI: $before)"
-          echo "$(basename "$OUT_APK"): $(mb "$OUT_APK")" >> "$GITHUB_STEP_SUMMARY"
-          done 3< "$RUNNER_TEMP/outputs.txt"
+          [ "$pkg" = "$APP_PACKAGE" ] || { echo "::error::The shrunk APK cannot be read"; exit 1; }
+          echo "::notice::APK: $(mb "$OUT_APK") (Morphe CLI: $before)"
+          echo "APK: $(mb "$OUT_APK")" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Set local time of test build
         if: ${{ !inputs.publish }}
@@ -384,7 +355,7 @@ jobs:
           name: test-build
           path: |
             ${{ runner.temp }}/out/*.apk
-            ${{ runner.temp }}/out/*.json
+            ${{ runner.temp }}/out/result.json
           retention-days: 3
 
       - name: Publish release
@@ -395,12 +366,9 @@ jobs:
             echo
             echo "## 🧩 Patches"
             echo
-            sed 's/^  ✓ /- /' "$RUNNER_TEMP/patches-main.txt"
-            echo
-            echo "The **(Clone)** APK installs next to the original Instagram app (package \`$CLONE_PACKAGE\`)."
+            sed 's/^  ✓ /- /' "$RUNNER_TEMP/patches.txt"
           } > "$RUNNER_TEMP/notes.md"
-          mapfile -t APKS < <(cut -f1 "$RUNNER_TEMP/outputs.txt")
-          gh release create "$TAG" "${APKS[@]}" \
+          gh release create "$TAG" "$OUT_APK" \
             --title "$APP_TITLE v$APP_VERSION · RLX Patches $RLX_VER" \
             --notes-file "$RUNNER_TEMP/notes.md" \
             --latest

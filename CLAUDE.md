@@ -32,8 +32,8 @@ Talk to the user in Turkish.
 - Instagram test builds on a device: dispatch this repository's `release.yml` on ref `claude/piko-branch-builds`
   with `inputs[rlx]=release` and `inputs[piko]=<RAMiK4/piko branch>`. That workflow builds Instagram only;
   for X a separate test build route is needed.
-- Test builds (`publish` false) are the original app only, without the clone APK, unless the user asks for the
-  clone: then dispatch `release.yml` with `inputs[clone]=true`. A published build always has the clone.
+- One version of the app per release (owner's rule, also in x-piko): the original package name, no clone, file
+  `Instagram_Piko-v<app>_RLX-v<RLX>_Mod.apk` / `X_Piko-v<app>_RLX-v<RLX>_Mod.apk` (test builds: `...-b<build>_Mod.apk`).
 - Decompile apps with jadx to find view ids, drawables and classes before patching.
 
 ## Reference work
