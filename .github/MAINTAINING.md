@@ -21,6 +21,10 @@ set in `CLONE_PATCHES` of the workflow. A published release has both APKs.
 
 Each published build (**publish** checked) removes the older releases at its end: the newest 3 published releases stay (the new one and the two before it); older ones are removed with their tags, and so are the tags of releases removed by hand. Drafts such as `source` are never touched.
 
+The release page starts with *✨ New features*: those of the app in Piko and in RLX since the RLX version of the last
+release here (`rlx/scripts/release_notes.py --app` of RLX Patches). A release with the same RLX version (only a newer
+app) has no such list. Test builds show the list in the summary of the run.
+
 ## 4PDA post
 
 `notes/4pda-post.txt` is the post for the 4PDA topic, in the layout of the YT Morphe post (`.github/MAINTAINING.md`

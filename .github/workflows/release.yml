@@ -33,6 +33,8 @@ concurrency:
 env:
   PATCHES_REPO: RAMiK4/rlx-patches
   APP_TITLE: "Instagram Piko RLX"
+  # The app as RLX Patches names it in its list of new features
+  APP_NAME: Instagram
   APP_PACKAGE: com.instagram.android
   FILE_PREFIX: Instagram_Piko
   # Patches these builds apply in addition to those selected by default, and options: one patch per line,
@@ -101,6 +103,32 @@ jobs:
                  and (.compatiblePackages | any(.packageName == $pkg))) | "  ✓ \(.name)"' patches-list.json \
             | sort | tee "$RUNNER_TEMP/patches.txt"
           [ -s "$RUNNER_TEMP/patches.txt" ] || { echo "::error::No patches for $APP_PACKAGE in RLX Patches $PATCHES_REF"; exit 1; }
+
+      - name: Write new features
+        # The features of the app since the RLX version of the last release here (Piko's and RLX's own), also of the
+        # RLX releases without a release here. Test builds show them in the summary of the run.
+        working-directory: patches-src
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          : > "$RUNNER_TEMP/features.md"
+          last=$(gh api "repos/$GITHUB_REPOSITORY/releases?per_page=100" \
+            --jq '[.[] | select(.draft | not)] | max_by(.published_at) | .tag_name // ""' \
+            | sed -n 's/^.*-rlx\([0-9][0-9.]*\)-b[0-9]*$/\1/p')
+          if [ -z "$last" ]; then
+            echo "::notice::No earlier release with an RLX version, so no list of new features"
+          elif [ "$last" = "$RLX_VER" ]; then
+            echo "::notice::RLX Patches $RLX_VER is already released here, so no list of new features"
+          elif ! grep -q -- '"--app"' rlx/scripts/release_notes.py; then
+            echo "::notice::RLX Patches $PATCHES_REF cannot list the new features of one app"
+          else
+            git fetch -q --depth 1 origin "refs/tags/v$last:refs/tags/v$last"
+            VERSION="$RLX_VER" PREVIOUS_TAG="v$last" python3 rlx/scripts/release_notes.py --app "$APP_NAME" \
+              > "$RUNNER_TEMP/features.md"
+            echo "New features since RLX Patches $last:"
+            cat "$RUNNER_TEMP/features.md"
+          fi
 
       - name: Download Morphe CLI
         run: |
@@ -246,6 +274,12 @@ jobs:
           {
             echo "## $APP_TITLE $APP_VERSION · RLX Patches $RLX_VER ($PATCHES_REF)"
             echo
+            if grep -q '^\* ' "$RUNNER_TEMP/features.md"; then
+              echo "New features:"
+              echo
+              cat "$RUNNER_TEMP/features.md"
+              echo
+            fi
             echo "Patches:"
             echo '```'
             cat "$RUNNER_TEMP/patches.txt"
@@ -362,6 +396,12 @@ jobs:
         if: ${{ inputs.publish }}
         run: |
           {
+            if grep -q '^\* ' "$RUNNER_TEMP/features.md"; then
+              echo "## ✨ New features"
+              echo
+              cat "$RUNNER_TEMP/features.md"
+              echo
+            fi
             echo "$APP_TITLE $APP_VERSION patched with [RLX Patches $RLX_VER](https://github.com/$PATCHES_REPO/releases/tag/$PATCHES_REF)."
             echo
             echo "## 🧩 Patches"
