@@ -4,7 +4,8 @@ name: Release Instagram Piko RLX
 # them by default) and signs it. The stock app is an asset of the draft release `source` of this
 # repository (drafts are not public): an .apkm bundle (Morphe CLI merges it) or an .apk. If there are
 # several, the newest version is used.
-# One version of the app: no clone, the file name ends with _Mod (test builds: -b<build>_Mod).
+# One version of the app for everyone: the file name ends with _Mod (test builds: -b<build>_Mod). A published build
+# also makes the clone of the owner (_Mod_Clone, CLONE_PACKAGE), which is only in the Artifacts of the run.
 # Test builds (publish unchecked) are in the Artifacts of the run only.
 
 on:
@@ -41,6 +42,9 @@ env:
   # "Patch name" or "Patch name | key=value"
   EXTRA_PATCHES: |
     Disable Play Store updates
+  # The clone of the owner, made by published builds: the same patches and the patch Clone, installs next to the original Instagram app
+  CLONE_PACKAGE: com.instagram.android.piko
+  CLONE_NAME: Instagram Piko
   # Native libraries kept in the APK, as in YT Morphe: the other architectures of the bundle are left out
   STRIPLIBS: arm64-v8a
   # Time zone of the phone the test builds are unzipped on
@@ -232,6 +236,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/out"
           echo "TAG=$TAG" >> "$GITHUB_ENV"
           echo "OUT_APK=$OUT" >> "$GITHUB_ENV"
+          # Published builds only: out/ is what everyone gets, the clone is an artifact of its own
+          CLONE=""
+          if [ "$PUBLISH" = "true" ]; then
+            CLONE="$RUNNER_TEMP/clone/${base}_Mod_Clone.apk"
+            mkdir -p "$RUNNER_TEMP/clone"
+          fi
+          echo "CLONE_APK=$CLONE" >> "$GITHUB_ENV"
           # No options file: Morphe CLI applies the patches selected by default, as Morphe Manager, and
           # the extra patches of these builds (EXTRA_PATCHES). A patch that fails stops the build.
           extra_args=()
@@ -251,26 +262,36 @@ jobs:
           done <<< "$EXTRA_PATCHES"
           sort -o "$RUNNER_TEMP/patches.txt" "$RUNNER_TEMP/patches.txt"
           echo "Patches: $(wc -l < "$RUNNER_TEMP/patches.txt")"
+          # patch_app <APK> <package> <result file> [more arguments]
+          patch_app() {
+          local out="$1" package="$2" result="$3" pkg
+          shift 3
           java -jar "$RUNNER_TEMP/morphe-cli.jar" patch \
             -p "$RUNNER_TEMP/patches.mpp" \
-            "${extra_args[@]}" \
+            "${extra_args[@]}" "$@" \
             --keystore "$RUNNER_TEMP/morphe.keystore" \
             --keystore-password "$STORE_PASSWORD" \
             --keystore-entry-alias "${KEY_ALIAS:-Morphe}" \
             --keystore-entry-password "${KEY_PASSWORD:-Morphe}" \
             --striplibs "$STRIPLIBS" \
-            -r "$RUNNER_TEMP/out/result.json" \
+            -r "$result" \
             -t "$RUNNER_TEMP/tmp" \
-            -o "$OUT" \
+            -o "$out" \
             "$SRC_APK" 2>&1 | tee "$RUNNER_TEMP/patch.log"
           # An option that does not exist is only a warning of Morphe CLI
           if grep -F "Could not set option" "$RUNNER_TEMP/patch.log"; then
-            echo "::error::An option of EXTRA_PATCHES was not set"
+            echo "::error::An option of EXTRA_PATCHES or of the clone was not set"
             exit 1
           fi
-          pkg=$("$AAPT" dump badging "$OUT" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-          [ -n "$pkg" ] || { echo "::error::The patched APK cannot be read"; exit 1; }
+          pkg=$("$AAPT" dump badging "$out" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
+          [ "$pkg" = "$package" ] || { echo "::error::The patched APK has the package '$pkg', expected $package"; exit 1; }
           echo "Package: $pkg"
+          }
+          patch_app "$OUT" "$APP_PACKAGE" "$RUNNER_TEMP/out/result.json"
+          if [ -n "$CLONE" ]; then
+            patch_app "$CLONE" "$CLONE_PACKAGE" "$RUNNER_TEMP/result-clone.json" \
+              -e Clone -O "packageName=$CLONE_PACKAGE" -O "appName=$CLONE_NAME"
+          fi
           {
             echo "## $APP_TITLE $APP_VERSION · RLX Patches $RLX_VER ($PATCHES_REF)"
             echo
@@ -304,10 +325,17 @@ jobs:
           cert() {
             local certs
             certs=$(java -jar "$BT/lib/apksigner.jar" verify --print-certs "$1")
-            awk -F': ' '/certificate SHA-256 digest/ { print $2; exit }' <<< "$certs"
+            # The text before it differs between the versions of apksigner
+            awk 'sub(/.*certificate SHA-256 digest: /, "") && !found++' <<< "$certs"
           }
+          # The app and, in a published build, the clone, each with its package name
+          apks=("$OUT_APK" "$APP_PACKAGE")
+          [ -z "$CLONE_APK" ] || apks+=("$CLONE_APK" "$CLONE_PACKAGE")
+          while IFS=$'\t' read -r -u 3 OUT_APK PKG; do
+          echo "== $(basename "$OUT_APK")"
           before=$(mb "$OUT_APK")
           cert_before=$(cert "$OUT_APK")
+          [ -n "$cert_before" ] || { echo "::error::The signature of the APK cannot be read"; exit 1; }
           manifest=$("$AAPT" dump xmltree "$OUT_APK" AndroidManifest.xml)
           compress_libs=true
           if grep -qF 'extractNativeLibs(0x010104ea)=(type 0x12)0x0' <<< "$manifest"; then compress_libs=false; fi
@@ -372,9 +400,11 @@ jobs:
           rm -f "$RUNNER_TEMP/shrunk.apk" "$RUNNER_TEMP/aligned.apk"
           [ "$(cert "$OUT_APK")" = "$cert_before" ] || { echo "::error::The shrunk APK has another signature"; exit 1; }
           pkg=$("$AAPT" dump badging "$OUT_APK" | sed -n "s/^package: name='\([^']*\)'.*/\1/p")
-          [ "$pkg" = "$APP_PACKAGE" ] || { echo "::error::The shrunk APK cannot be read"; exit 1; }
-          echo "::notice::APK: $(mb "$OUT_APK") (Morphe CLI: $before)"
-          echo "APK: $(mb "$OUT_APK")" >> "$GITHUB_STEP_SUMMARY"
+          [ "$pkg" = "$PKG" ] || { echo "::error::The shrunk APK cannot be read"; exit 1; }
+          echo "Signature: $cert_before"
+          echo "::notice::$(basename "$OUT_APK"): $(mb "$OUT_APK") (Morphe CLI: $before)"
+          echo "$(basename "$OUT_APK"): $(mb "$OUT_APK")" >> "$GITHUB_STEP_SUMMARY"
+          done 3< <(printf '%s\t%s\n' "${apks[@]}")
 
       - name: Set local time of test build
         if: ${{ !inputs.publish }}
@@ -391,6 +421,15 @@ jobs:
             ${{ runner.temp }}/out/*.apk
             ${{ runner.temp }}/out/result.json
           retention-days: 3
+
+      - name: Upload clone
+        if: ${{ inputs.publish }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: clone
+          path: ${{ runner.temp }}/clone/*.apk
+          if-no-files-found: error
+          retention-days: 30
 
       - name: Publish release
         if: ${{ inputs.publish }}
