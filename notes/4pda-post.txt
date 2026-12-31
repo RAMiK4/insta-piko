@@ -2,7 +2,7 @@
 
 [b]Тип:[/b] Модификация
 [b]Версия:[/b] 458.0.0.58.163
-[b]Краткое описание:[/b] Instagram Piko (v3.14.0-dev.1) RLX v2.9.7, Glass navigation bar & Glass menus
+[b]Краткое описание:[/b] Instagram Piko (v3.14.0-dev.2) RLX v2.9.8, Glass navigation bar & Glass menus
 
 [spoiler=✔ Что нового в моде »]
 
@@ -138,7 +138,7 @@
 [/spoiler]
 [center][b]Скачать ↆ Download[/b][/center]
 
-▷ [b][color="#FF0066"]Instagram Piko v458.0.0.58.163[/color][/b] RLX 2.9.7 Mod ✓
+▷ [b][color="#FF0066"]Instagram Piko v458.0.0.58.163[/color][/b] RLX 2.9.8 Mod ✓
 
 [spoiler=☑ Информация о моде »]
 
